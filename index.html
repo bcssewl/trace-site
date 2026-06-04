@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Trace, a native macOS voice suite</title>
+<meta name="description" content="Dictation, meeting notes, voice memos, file transcription, and an in-meeting coach in one native macOS app. On-device by default; cloud models are strictly opt-in." />
+<meta property="og:title" content="Trace, a native macOS voice suite" />
+<meta property="og:description" content="Dictation, meetings, and a live coach in one native Mac app. On-device by default. Nothing leaves your machine unless you ask." />
+<meta property="og:image" content="assets/poster.png" />
+<meta property="og:type" content="website" />
+<link rel="icon" href="assets/logo.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg:        #0a0a0a;
+    --bg-deep:   #080808;
+    --card:      #141414;
+    --card-2:    #181818;
+    --hover:     #1f1f1f;
+    --line:      #2e2e2e;
+    --line-soft: #1c1c1c;
+    --fg:        #e8e8e8;
+    --fg-dim:    #b4b4b4;
+    --muted:     #7a7a7a;
+    --muted-2:   #565656;
+    --orange:    #ff3300;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --maxw: 1120px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--sans);
+    line-height: 1.5;
+    overflow-x: hidden;
+    /* faint engineering grid — atmosphere, not decoration */
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,0.022) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.022) 1px, transparent 1px);
+    background-size: 64px 64px;
+    background-position: center top;
+  }
+  ::selection { background: rgba(255,51,0,0.22); color: #fff; }
+  a { color: inherit; text-decoration: none; }
+
+  .wrap { width: 100%; max-width: var(--maxw); margin: 0 auto; padding: 0 28px; }
+
+  /* ── mono labels ─────────────────────────────────────────── */
+  .kicker {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .kicker .idx { color: var(--orange); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--orange); display: inline-block; box-shadow: 0 0 10px rgba(255,51,0,0.7); flex: none; }
+
+  /* ── nav ─────────────────────────────────────────────────── */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 28px;
+    border-bottom: 1px solid transparent;
+    transition: background .35s ease, border-color .35s ease, backdrop-filter .35s ease;
+  }
+  nav.scrolled {
+    background: rgba(10,10,10,0.72);
+    backdrop-filter: saturate(140%) blur(14px);
+    -webkit-backdrop-filter: saturate(140%) blur(14px);
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .brand { display: flex; align-items: center; gap: 11px; }
+  .brand img { width: 26px; height: 26px; border-radius: 7px; }
+  .brand .word { font-size: 15px; font-weight: 600; letter-spacing: 0.34em; padding-left: 0.34em; }
+  .nav-right { display: flex; align-items: center; gap: 26px; }
+  .nav-link { font-family: var(--mono); font-size: 12px; letter-spacing: 0.04em; color: var(--muted); transition: color .2s; }
+  .nav-link:hover { color: var(--fg); }
+  .ghost {
+    font-family: var(--mono); font-size: 12px; letter-spacing: 0.04em;
+    border: 1px solid var(--line); color: var(--fg);
+    padding: 8px 15px; border-radius: 8px; transition: border-color .2s, background .2s;
+  }
+  .ghost:hover { border-color: var(--muted); background: var(--hover); }
+
+  /* ── hero ────────────────────────────────────────────────── */
+  header {
+    position: relative;
+    padding: 188px 0 70px;
+    text-align: center;
+    overflow: hidden;
+  }
+  /* radial orange ember — used once, low */
+  header::before {
+    content: ""; position: absolute; top: -160px; left: 50%; transform: translateX(-50%);
+    width: 900px; height: 620px;
+    background: radial-gradient(ellipse at center, rgba(255,51,0,0.16), rgba(255,51,0,0.04) 38%, transparent 68%);
+    filter: blur(20px); pointer-events: none; z-index: 0;
+  }
+  header .wrap { position: relative; z-index: 1; }
+
+  .hero-mark { display: flex; justify-content: center; align-items: center; gap: 16px; margin-bottom: 22px; }
+  .hero-mark img { width: 52px; height: 52px; border-radius: 13px; box-shadow: 0 8px 40px rgba(255,51,0,0.18); }
+  .hero-mark .word { font-size: 26px; font-weight: 600; letter-spacing: 0.4em; padding-left: 0.4em; }
+
+  h1 {
+    font-size: clamp(34px, 5.6vw, 66px);
+    font-weight: 600;
+    line-height: 1.04;
+    letter-spacing: -0.025em;
+    max-width: 16ch;
+    margin: 0 auto 22px;
+    background: linear-gradient(180deg, #fff 0%, #cfcfcf 100%);
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .sub {
+    font-size: clamp(15px, 1.7vw, 19px);
+    color: var(--muted); line-height: 1.62;
+    max-width: 58ch; margin: 0 auto 34px;
+  }
+  .sub b { color: var(--fg-dim); font-weight: 500; }
+
+  .cta-row { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; align-items: center; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    font-size: 14px; font-weight: 500; letter-spacing: 0.01em;
+    padding: 13px 22px; border-radius: 10px; transition: transform .18s ease, background .2s, border-color .2s, box-shadow .2s;
+  }
+  .btn-primary { background: var(--fg); color: #0a0a0a; }
+  .btn-primary .dot { box-shadow: 0 0 10px rgba(255,51,0,0.9); }
+  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+  .btn-ghost { border: 1px solid var(--line); color: var(--fg); }
+  .btn-ghost:hover { border-color: var(--muted); background: var(--hover); transform: translateY(-2px); }
+
+  /* signature: traced waveform line */
+  .waveline { display: block; margin: 46px auto 0; width: min(560px, 84vw); height: 34px; opacity: .9; }
+  .waveline path { stroke: var(--orange); stroke-width: 1.6; fill: none; filter: drop-shadow(0 0 6px rgba(255,51,0,0.55)); }
+  .waveline .pulse { stroke-dasharray: 6 1200; stroke-dashoffset: 0; animation: trace 5.5s linear infinite; opacity: .9; }
+  @keyframes trace { to { stroke-dashoffset: -1206; } }
+
+  /* ── video centrepiece ───────────────────────────────────── */
+  .filmwrap { margin-top: 60px; }
+  .film {
+    position: relative; max-width: 1000px; margin: 0 auto;
+    border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
+    background: #000;
+    box-shadow: 0 40px 120px -30px rgba(0,0,0,0.85), 0 0 0 1px rgba(255,255,255,0.02) inset;
+  }
+  .film::after { content:""; position:absolute; inset:0; border-radius:16px; pointer-events:none; box-shadow: 0 0 60px -10px rgba(255,51,0,0.12) inset; }
+  .film video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; }
+  .film-cap {
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--muted-2); text-align: center; margin-top: 18px;
+  }
+
+  /* ── statement bands ─────────────────────────────────────── */
+  .band { padding: 120px 0; }
+  .statement {
+    font-size: clamp(26px, 4.2vw, 50px); font-weight: 600; line-height: 1.16; letter-spacing: -0.02em;
+    max-width: 20ch;
+  }
+  .statement .o { color: var(--orange); }
+  .statement-sub { color: var(--muted); font-size: clamp(15px,1.6vw,18px); max-width: 56ch; margin-top: 24px; line-height: 1.62; }
+
+  /* ── showcase sections ───────────────────────────────────── */
+  .show { padding: 86px 0; border-top: 1px solid var(--line-soft); }
+  .show-grid { display: grid; grid-template-columns: 1fr 1.18fr; gap: 56px; align-items: center; }
+  .show.flip .show-grid { grid-template-columns: 1.18fr 1fr; }
+  .show.flip .show-copy { order: 2; }
+  .show-copy h2 {
+    font-size: clamp(26px, 3.4vw, 40px); font-weight: 600; line-height: 1.08; letter-spacing: -0.02em;
+    margin: 18px 0 18px;
+  }
+  .show-copy p { color: var(--muted); font-size: 16px; line-height: 1.66; max-width: 46ch; }
+  .show-copy p b { color: var(--fg-dim); font-weight: 500; }
+  .meta-row { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 10px; }
+  .chip {
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; color: var(--muted);
+    padding: 6px 11px; border: 1px solid var(--line); border-radius: 7px;
+  }
+  .chip .o { color: var(--orange); }
+
+  /* ── recreated app UI — crisp live HTML, not screenshots ── */
+  .mock {
+    position: relative; border: 1px solid var(--line); border-radius: 16px;
+    background: linear-gradient(180deg,#101010,#0b0b0b);
+    box-shadow: 0 30px 90px -45px rgba(0,0,0,0.9), inset 0 1px 0 rgba(255,255,255,0.03);
+    padding: 32px; min-height: 320px; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .mock::before {
+    content:""; position:absolute; inset:0; pointer-events:none; opacity:.6;
+    background-image: linear-gradient(rgba(255,255,255,0.02) 1px,transparent 1px), linear-gradient(90deg,rgba(255,255,255,0.02) 1px,transparent 1px);
+    background-size: 32px 32px;
+  }
+  .mock > * { position: relative; z-index: 1; width: 100%; }
+
+  /* dictation — real notch HUD (EQ-hump wave) + live compose */
+  .dictation-mock { flex-direction: column; gap: 20px; }
+  .hud { align-self:center; width:auto; min-width:312px; display:flex; align-items:center; justify-content:space-between; gap:20px; background:#000; border:1px solid #1c1c1c; border-radius:16px; padding:9px 16px; box-shadow:0 14px 36px rgba(0,0,0,.6); }
+  .hud-side { display:flex; align-items:center; gap:9px; }
+  .hud .rec { width:8px;height:8px;border-radius:50%;background:var(--orange);box-shadow:0 0 10px var(--orange);animation:pulse 1.6s ease-in-out infinite; }
+  .hud .tt { font-family:var(--mono); font-size:13px; color:var(--fg); }
+  .hud-mid { text-align:center; line-height:1.18; }
+  .hud-mid .app { font-size:12px; color:var(--fg); font-weight:500; }
+  .hud-mid .stop { font-family:var(--mono); font-size:9px; letter-spacing:.02em; color:var(--muted); margin-top:2px; }
+  .hud-wave { width:74px; justify-content:flex-end; }
+  .hud .hump { display:block; width:74px; height:26px; }
+  .mode { align-self:center; display:flex; align-items:center; gap:9px; background:#0d0d0d; border:1px solid var(--line); border-radius:9px; padding:6px 8px 6px 12px; }
+  .mode .mk { font-family:var(--mono); font-size:10px; letter-spacing:.13em; color:var(--muted); }
+  .mode .mv { font-family:var(--mono); font-size:10px; letter-spacing:.13em; color:var(--fg); background:var(--hover); border-radius:5px; padding:3px 8px; }
+  .compose { background:#111; border:1px solid var(--line); border-radius:12px; padding:0 0 16px; overflow:hidden; }
+  .ccwin { display:flex; align-items:center; gap:11px; padding:11px 14px; border-bottom:1px solid var(--line-soft); }
+  .ccwin .dotrow { display:flex; gap:6px; }
+  .ccwin .dotrow span { width:9px; height:9px; border-radius:50%; background:#2b2b2b; }
+  .ccwin .ctitle { font-family:var(--mono); font-size:10px; color:var(--muted); }
+  .compose .cr { font-family:var(--mono); font-size:11px; color:var(--muted); margin:0 18px 6px; }
+  .compose .cr:first-of-type { margin-top:15px; }
+  .compose .cr b { color:var(--fg-dim); font-weight:500; }
+  .compose .msg { font-size:15px; color:var(--fg); line-height:1.62; margin:13px 18px 0; }
+  .caret { display:inline-block; width:2px; height:1.05em; background:var(--orange); vertical-align:-2px; margin-left:2px; animation:blink 1.1s step-end infinite; }
+
+  /* coach — frosted cue card */
+  .cue { width:100%; max-width:380px; margin:0 auto; background:rgba(22,22,22,0.94); border:1px solid var(--line); border-radius:14px; padding:18px; box-shadow:0 24px 60px -22px rgba(0,0,0,.85); }
+  .cue .top { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+  .cue .pb { font-family:var(--mono); font-size:10px; letter-spacing:.14em; color:#4bd08f; display:flex; gap:7px; align-items:center; }
+  .cue .pb i { width:6px;height:6px;border-radius:50%;background:#4bd08f;box-shadow:0 0 8px #4bd08f; }
+  .cue .vis { font-family:var(--mono); font-size:10px; color:var(--muted-2); }
+  .cue h4 { font-size:17px; font-weight:600; line-height:1.28; margin-bottom:13px; border-left:2px solid var(--orange); padding-left:12px; }
+  .cue .ask { font-size:13px; color:var(--fg-dim); line-height:1.5; display:flex; gap:8px; }
+  .cue .ask .a { color:var(--orange); }
+  .cue .src { font-family:var(--mono); font-size:10px; color:var(--muted); margin-top:13px; padding-top:13px; border-top:1px solid var(--line-soft); }
+  .cue .src::after { content:""; display:block; height:2px; width:62%; background:linear-gradient(90deg,var(--orange),transparent); margin-top:9px; border-radius:2px; }
+  .cue .chips { display:flex; flex-wrap:wrap; gap:7px; margin-top:14px; }
+  .cue .chips span { font-family:var(--mono); font-size:10px; color:var(--muted); border:1px solid var(--line); border-radius:6px; padding:5px 9px; }
+
+  /* intelligence — model router */
+  .router-mock { display:block; padding:0; min-height:0; }
+  .router-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:15px 20px; border-bottom:1px solid var(--line-soft); }
+  .router-head .h { font-family:var(--mono); font-size:10px; letter-spacing:.13em; color:var(--muted); }
+  .seg { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; flex:none; }
+  .seg span { font-family:var(--mono); font-size:10px; padding:6px 11px; color:var(--muted); }
+  .seg span.on { color:var(--fg); background:rgba(255,51,0,0.12); box-shadow:inset 0 0 0 1px rgba(255,51,0,.5); }
+  .router-body { padding:16px 20px 18px; }
+  .router-body .lbl { font-family:var(--mono); font-size:10px; letter-spacing:.14em; color:var(--muted-2); margin-bottom:8px; }
+  .trow { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:12px 0; border-bottom:1px solid var(--line-soft); }
+  .trow:last-child { border-bottom:0; }
+  .trow .task { font-size:14px; color:var(--fg-dim); }
+  .trow .model { display:flex; align-items:center; gap:8px; font-family:var(--mono); font-size:12px; color:var(--fg); border:1px solid var(--line); border-radius:7px; padding:6px 10px; flex:none; }
+  .trow .model i { width:6px;height:6px;border-radius:50%; flex:none; }
+  .trow .model i.local { background:#4bd08f; box-shadow:0 0 7px #4bd08f; }
+  .trow .model i.cloud { background:var(--orange); box-shadow:0 0 7px var(--orange); }
+  .trow .model .tag { color:var(--muted-2); font-size:10px; }
+  .router-foot { padding:13px 20px; border-top:1px solid var(--line-soft); font-family:var(--mono); font-size:10.5px; color:var(--muted); }
+  .router-foot .d { color:var(--orange); }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+  @keyframes eq { 0%,100%{height:5px} 50%{height:16px} }
+
+  /* ── hairline feature list ───────────────────────────────── */
+  .more { padding: 96px 0; border-top: 1px solid var(--line-soft); }
+  .more-head { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 44px; flex-wrap: wrap; }
+  .more-head h2 { font-size: clamp(24px,3vw,34px); font-weight: 600; letter-spacing: -0.02em; }
+  .rows { border-top: 1px solid var(--line); }
+  .row {
+    display: grid; grid-template-columns: 200px 1fr; gap: 40px;
+    padding: 28px 8px; border-bottom: 1px solid var(--line-soft);
+    transition: background .25s ease, padding-left .25s ease;
+  }
+  .row:hover { background: var(--hover); padding-left: 16px; }
+  .row .r-name { display: flex; align-items: center; gap: 12px; font-size: 17px; font-weight: 500; }
+  .row .r-name .dot { opacity: 0; transition: opacity .25s; }
+  .row:hover .r-name .dot { opacity: 1; }
+  .row .r-desc { color: var(--muted); font-size: 15px; line-height: 1.6; max-width: 62ch; }
+  .row .r-desc b { color: var(--fg-dim); font-weight: 500; }
+
+  /* ── privacy band ────────────────────────────────────────── */
+  .privacy { position: relative; padding: 130px 0; border-top: 1px solid var(--line-soft); overflow: hidden; }
+  .privacy::before {
+    content:""; position:absolute; left:-10%; bottom:-200px; width:680px; height:520px;
+    background: radial-gradient(ellipse at center, rgba(255,51,0,0.10), transparent 66%); filter: blur(20px); pointer-events:none;
+  }
+  .privacy .wrap { position: relative; z-index: 1; }
+  .privacy .flag {
+    font-family: var(--mono); font-size: 12px; letter-spacing: 0.06em; color: var(--fg-dim);
+    display: inline-flex; align-items: center; gap: 10px; margin-bottom: 26px;
+    border: 1px solid var(--line); border-radius: 999px; padding: 9px 16px;
+  }
+  .privacy .flag .d { color: var(--orange); }
+  .privacy h2 { font-size: clamp(28px,4vw,48px); font-weight: 600; line-height: 1.12; letter-spacing: -0.02em; max-width: 18ch; }
+  .privacy p { color: var(--muted); font-size: clamp(15px,1.6vw,18px); line-height: 1.66; max-width: 60ch; margin-top: 24px; }
+  .privacy p b { color: var(--fg-dim); font-weight: 500; }
+
+  /* ── contact / help (understated note) ──────────────────── */
+  .contact { position: relative; padding: 80px 0; border-top: 1px solid var(--line-soft); text-align: center; overflow: hidden; }
+  .contact::before { content:""; position:absolute; top:-140px; left:50%; transform:translateX(-50%); width:600px; height:400px; background: radial-gradient(ellipse at center, rgba(255,51,0,0.055), transparent 66%); filter: blur(22px); pointer-events:none; }
+  .contact .wrap { position: relative; z-index: 1; }
+  .contact h2 { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; margin-bottom: 12px; color: var(--fg); }
+  .contact p { color: var(--muted); font-size: 14.5px; line-height: 1.65; max-width: 52ch; margin: 0 auto 24px; }
+  .email-btn { display: inline-flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 13.5px; color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 11px 18px; transition: border-color .2s, background .2s, transform .18s; }
+  .email-btn svg { color: var(--orange); flex: none; }
+  .email-btn:hover { border-color: var(--muted); background: var(--hover); transform: translateY(-2px); }
+
+  /* ── footer ──────────────────────────────────────────────── */
+  footer { border-top: 1px solid var(--line-soft); padding: 96px 0 56px; text-align: center; position: relative; }
+  .foot-mark { display:inline-flex; align-items:center; gap:13px; margin-bottom: 26px; }
+  .foot-mark img { width: 40px; height: 40px; border-radius: 10px; }
+  .foot-mark .word { font-size: 19px; font-weight: 600; letter-spacing: 0.4em; padding-left: 0.4em; }
+  footer h2 { font-size: clamp(24px,3.4vw,38px); font-weight: 600; letter-spacing: -0.02em; margin-bottom: 28px; }
+  .foot-meta { font-family: var(--mono); font-size: 12px; letter-spacing: 0.08em; color: var(--muted-2); margin-top: 40px; line-height: 1.9; }
+  .foot-meta .o { color: var(--orange); }
+  .foot-links { display:flex; gap:22px; justify-content:center; margin-top: 22px; font-family: var(--mono); font-size: 12px; }
+  .foot-links a { color: var(--muted); transition: color .2s; }
+  .foot-links a:hover { color: var(--fg); }
+
+  /* ── scroll reveal ───────────────────────────────────────── */
+  .reveal { opacity: 0; transform: translateY(22px); transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1); }
+  .reveal.in { opacity: 1; transform: none; }
+
+  /* ── staggered hero load ─────────────────────────────────── */
+  .rise { opacity: 0; transform: translateY(16px); animation: rise .9s cubic-bezier(.2,.7,.2,1) forwards; }
+  @keyframes rise { to { opacity: 1; transform: none; } }
+  .d1{animation-delay:.05s}.d2{animation-delay:.16s}.d3{animation-delay:.27s}.d4{animation-delay:.38s}.d5{animation-delay:.5s}.d6{animation-delay:.66s}
+
+  @media (max-width: 860px) {
+    .show-grid, .show.flip .show-grid { grid-template-columns: 1fr; gap: 30px; }
+    .show.flip .show-copy { order: 0; }
+    .row { grid-template-columns: 1fr; gap: 8px; }
+    .row .r-desc { max-width: none; }
+    header { padding-top: 140px; }
+    .band { padding: 84px 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, .rise, .waveline .pulse { animation: none !important; transition: none !important; }
+    .reveal { opacity: 1; transform: none; }
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+
+<nav id="nav">
+  <a class="brand" href="#top">
+    <img src="assets/logo.png" alt="Trace logo" />
+    <span class="word">TRACE</span>
+  </a>
+  <div class="nav-right">
+    <a class="nav-link" href="#features">FEATURES</a>
+    <a class="nav-link" href="#privacy">PRIVACY</a>
+    <a class="ghost" href="https://github.com/bcssewl/trace">GITHUB ↗</a>
+  </div>
+</nav>
+
+<header id="top">
+  <div class="wrap">
+    <div class="hero-mark rise d1">
+      <img src="assets/logo.png" alt="Trace" />
+      <span class="word">TRACE</span>
+    </div>
+    <p class="kicker rise d2" style="display:flex; justify-content:center; margin-bottom:26px;">
+      <span>NATIVE</span><span style="color:var(--line)">·</span><span>APPLE&nbsp;SILICON</span><span style="color:var(--line)">·</span><span class="idx">LOCAL-FIRST</span>
+    </p>
+    <h1 class="rise d3">You speak. It stays yours.</h1>
+    <p class="sub rise d4">
+      Dictation, meetings, voice memos, transcription, and a live coach. One native app.
+      <b>On-device by default</b>. Nothing leaves your Mac unless you send it.
+    </p>
+    <div class="cta-row rise d5">
+      <a class="btn btn-primary" href="https://github.com/bcssewl/trace/releases/latest"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5V10M5 7l3 3 3-3M3.5 13h9"/></svg> Download for Mac</a>
+      <a class="btn btn-ghost js-tovideo" href="#film"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.5V11.5M3.5 8 7 11.5 10.5 8"/></svg> A quick video I made</a>
+    </div>
+
+    <svg class="waveline rise d6" viewBox="0 0 600 34" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 17 L210 17 Q230 17 240 6 Q250 -4 262 17 Q272 34 286 12 Q296 -2 308 24 Q318 38 330 17 L600 17"
+            opacity="0.28"></path>
+      <path class="pulse"
+            d="M0 17 L210 17 Q230 17 240 6 Q250 -4 262 17 Q272 34 286 12 Q296 -2 308 24 Q318 38 330 17 L600 17"></path>
+    </svg>
+  </div>
+
+  <div class="wrap filmwrap reveal" id="film">
+    <div class="film">
+      <video src="assets/trace-launch.mp4" poster="assets/poster.png" autoplay muted loop playsinline controls preload="metadata"></video>
+    </div>
+    <p class="film-cap">Ninety seconds. Everything it does.</p>
+  </div>
+</header>
+
+<!-- statement -->
+<section class="band">
+  <div class="wrap reveal">
+    <p class="kicker" style="margin-bottom:26px;"><span class="dot"></span> THE PRINCIPLE</p>
+    <p class="statement">On-device by default.<br><span class="o">Cloud only when you say so.</span></p>
+    <p class="statement-sub">Apple Foundation Models, Parakeet, WhisperKit, and Ollama do the work right on your Mac. Cloud models are opt-in and bring-your-own-key. You add them one task at a time. Trace always shows you which model touched what.</p>
+  </div>
+</section>
+
+<!-- showcases -->
+<div id="features">
+
+  <section class="show reveal">
+    <div class="wrap show-grid">
+      <div class="show-copy">
+        <p class="kicker"><span class="idx">01</span> · DICTATION</p>
+        <h2>Talk. It types anywhere.</h2>
+        <p>Hold a key and speak. Clean text lands at your cursor in any app. Trace learns your words, matches each app's tone, and keeps up even when you switch languages <b>mid-sentence</b>.</p>
+        <div class="meta-row">
+          <span class="chip"><span class="o">⌥</span> push-to-talk</span>
+          <span class="chip">on-device speech</span>
+          <span class="chip">per-app modes</span>
+        </div>
+      </div>
+      <div class="mock dictation-mock" role="img" aria-label="Trace's dictation HUD recording and dropping cleaned-up text into a Mail draft">
+        <div class="hud">
+          <div class="hud-side"><span class="rec"></span><span class="tt">0:07</span></div>
+          <div class="hud-mid"><div class="app">→ Mail</div><div class="stop">Press ⌥ Space to stop</div></div>
+          <div class="hud-side hud-wave"><canvas class="hump" aria-hidden="true"></canvas></div>
+        </div>
+        <div class="mode"><span class="mk">MODE</span><span class="mv">EMAIL</span></div>
+        <div class="compose">
+          <div class="ccwin"><span class="dotrow"><span></span><span></span><span></span></span><span class="ctitle">Mail · New Message</span></div>
+          <div class="cr">To&nbsp;&nbsp;&nbsp;<b>sarah@studio.co</b></div>
+          <div class="cr">Subject&nbsp;&nbsp;<b>Launch locked</b></div>
+          <div class="msg">Hey Sarah, quick one. I've locked the launch for the 14th and I'll own the demo video. Sending the deck tonight.<span class="caret"></span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="show flip reveal">
+    <div class="wrap show-grid">
+      <div class="show-copy">
+        <p class="kicker"><span class="idx">02</span> · COACH</p>
+        <h2>A live coach, only you can see.</h2>
+        <p>During a call, it offers the right line at the right moment. Every word comes from <b>your own playbooks</b>. It stays invisible to screen share. And it only speaks when you ask.</p>
+        <div class="meta-row">
+          <span class="chip">RAG over your docs</span>
+          <span class="chip"><span class="o">●</span> screen-share-invisible</span>
+          <span class="chip">manual trigger</span>
+        </div>
+      </div>
+      <div class="mock coach-mock" role="img" aria-label="Trace's coach cue card, visible only to you, surfacing a prompt from your playbook">
+        <div class="cue">
+          <div class="top"><span class="pb"><i></i>PLAYBOOK</span><span class="vis">only visible to you</span></div>
+          <h4>Lock the next step before you hang up.</h4>
+          <div class="ask"><span class="a">›</span><span>Ask “What does success look like in six months?”</span></div>
+          <div class="src">↳ from your playbooks</div>
+          <div class="chips"><span>Answer</span><span>Reframe</span><span>Sound smart</span><span>Fact-check</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="show reveal">
+    <div class="wrap show-grid">
+      <div class="show-copy">
+        <p class="kicker"><span class="idx">03</span> · INTELLIGENCE</p>
+        <h2>You choose the brains.</h2>
+        <p>Send each task to the model you want, <b>on-device or in the cloud</b>. Dictation to Apple's models. A summary to Claude. The coach to a local Llama. Mix and match. Change your mind anytime.</p>
+        <div class="meta-row">
+          <span class="chip">Apple FM</span>
+          <span class="chip">Ollama</span>
+          <span class="chip">OpenRouter</span>
+          <span class="chip"><span class="o">→</span> per-task routing</span>
+        </div>
+      </div>
+      <div class="mock router-mock" role="img" aria-label="Trace's model router, assigning each task to an on-device or cloud model">
+        <div class="router-head">
+          <span class="h">INTELLIGENCE · LLM ROUTER</span>
+          <span class="seg"><span>Local-first</span><span class="on">Balanced</span><span>Cloud-heavy</span></span>
+        </div>
+        <div class="router-body">
+          <div class="lbl">ROUTE EACH TASK</div>
+          <div class="trow"><span class="task">Dictation clean-up</span><span class="model"><i class="local"></i>Apple FM <span class="tag">local</span></span></div>
+          <div class="trow"><span class="task">Meeting summary</span><span class="model"><i class="cloud"></i>Claude <span class="tag">cloud</span></span></div>
+          <div class="trow"><span class="task">Library Q&amp;A</span><span class="model"><i class="cloud"></i>GPT-5 <span class="tag">cloud</span></span></div>
+          <div class="trow"><span class="task">Coach cards</span><span class="model"><i class="local"></i>Llama&nbsp;3.1 <span class="tag">local</span></span></div>
+        </div>
+        <div class="router-foot"><span class="d">◆</span> Private by default. Nothing leaves your Mac until you connect a model.</div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<!-- everything else, as a hairline list (no boxes) -->
+<section class="more">
+  <div class="wrap reveal">
+    <div class="more-head">
+      <h2>All of it, in one app.</h2>
+      <p class="kicker"><span class="dot"></span> ONE BINARY · NO SUBSCRIPTIONS</p>
+    </div>
+    <div class="rows">
+      <div class="row">
+        <div class="r-name"><span class="dot"></span> Meetings</div>
+        <div class="r-desc">No bot joins the call. No recording leaves your Mac. Trace captures both sides <b>locally</b>, labels who said what, and writes the summary around your own notes.</div>
+      </div>
+      <div class="row">
+        <div class="r-name"><span class="dot"></span> Voice memos &amp; files</div>
+        <div class="r-desc">Drop in any audio or video. Or point Trace at a <b>folder</b> and it transcribes whatever lands there. That includes your iPhone voice memos.</div>
+      </div>
+      <div class="row">
+        <div class="r-name"><span class="dot"></span> Library</div>
+        <div class="r-desc">Every word you've ever spoken is searchable. Ask a question across all of it and get an answer <b>with its sources</b>. It all runs on-device.</div>
+      </div>
+      <div class="row">
+        <div class="r-name"><span class="dot"></span> Modes &amp; templates</div>
+        <div class="r-desc">An email reads like an email. A standup reads like a standup. <b>Modes and templates</b> shape every word to the moment.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- privacy -->
+<section class="privacy" id="privacy">
+  <div class="wrap reveal">
+    <span class="flag"><span class="d">◆</span> Private by default</span>
+    <h2>Your data stays yours.</h2>
+    <p>It all lives in <b>plain files and a local database</b> you can open, back up, or delete yourself. Keys stay in the macOS Keychain. No account. No telemetry. No server. The cloud is touched only for the tasks you choose.</p>
+  </div>
+</section>
+
+<!-- contact / help -->
+<section class="contact">
+  <div class="wrap reveal">
+    <h2>Need a hand getting set up?</h2>
+    <p>I tried to make Trace simple to set up, but I'm honestly still working on it. If the first launch trips you up, a setting confuses you, or anything just feels off, send me a note. I'd genuinely love to help you get it running.</p>
+    <a class="email-btn" href="mailto:bassel@optivise.app?subject=Help%20with%20Trace"><svg width="17" height="17" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3.5" width="14" height="10" rx="2"/><path d="M2 4.5l6.5 5L15 4.5"/></svg> bassel@optivise.app</a>
+  </div>
+</section>
+
+<!-- footer -->
+<footer>
+  <div class="wrap reveal">
+    <div class="foot-mark">
+      <img src="assets/logo.png" alt="Trace" />
+      <span class="word">TRACE</span>
+    </div>
+    <h2>Free. Open source. Yours.</h2>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="https://github.com/bcssewl/trace/releases/latest"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5V10M5 7l3 3 3-3M3.5 13h9"/></svg> Download for Mac</a>
+    </div>
+    <div class="foot-links">
+      <a href="https://github.com/bcssewl/trace">Source</a>
+      <a href="https://github.com/bcssewl/trace#readme">Build &amp; run</a>
+      <a href="https://github.com/bcssewl/trace/blob/main/LICENSE">Licence</a>
+    </div>
+    <p class="foot-meta">
+      macOS&nbsp;26+ <span class="o">·</span> Apple&nbsp;Silicon <span class="o">·</span> MIT&nbsp;licence<br>
+      Designed &amp; built by Bassel Samir
+    </p>
+  </div>
+</footer>
+
+<script>
+  // sticky nav state
+  const nav = document.getElementById('nav');
+  const onScroll = () => nav.classList.toggle('scrolled', window.scrollY > 24);
+  onScroll(); window.addEventListener('scroll', onScroll, { passive: true });
+
+  // scroll reveal — scroll-driven, reliable across contexts
+  const reveals = document.querySelectorAll('.reveal');
+  function checkReveal() {
+    const h = window.innerHeight;
+    reveals.forEach(el => {
+      if (!el.classList.contains('in') && el.getBoundingClientRect().top < h * 0.92) el.classList.add('in');
+    });
+  }
+  window.addEventListener('scroll', checkReveal, { passive: true });
+  window.addEventListener('resize', checkReveal);
+  checkReveal();
+
+  // "A quick video I made" → centre the video frame in the viewport
+  const toVideo = document.querySelector('.js-tovideo');
+  if (toVideo) toVideo.addEventListener('click', function (e) {
+    e.preventDefault();
+    const film = document.querySelector('.film');
+    if (film) film.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  // dictation HUD — the real EQ-hump waveform (lifted from the notch HUD design)
+  (function () {
+    const c = document.querySelector('.dictation-mock .hump');
+    if (!c || !c.getContext) return;
+    const ctx = c.getContext('2d');
+    const ORANGE = '#ff3300';
+    function fit() {
+      const r = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+      c.width = Math.max(1, r.width * dpr); c.height = Math.max(1, r.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    function env(t) {
+      let b = 0.42 + 0.30*Math.sin(t*1.9) + 0.16*Math.sin(t*0.7+1.3) + 0.12*Math.sin(t*3.7+0.4) + 0.10*Math.sin(t*7.0);
+      let g = (Math.sin(t*0.5)+1)/2; g = g < 0.18 ? 0.12 : 1;
+      return Math.max(0, Math.min(1, b*0.62*g));
+    }
+    function draw(t) {
+      const r = c.getBoundingClientRect(), w = r.width, h = r.height;
+      ctx.clearRect(0, 0, w, h);
+      const lv = env(t), g = ctx.createLinearGradient(0, h, 0, 0);
+      g.addColorStop(0, 'rgba(255,51,0,.12)'); g.addColorStop(1, ORANGE);
+      ctx.fillStyle = g; ctx.shadowColor = ORANGE; ctx.shadowBlur = 6;
+      ctx.beginPath(); ctx.moveTo(0, h);
+      for (let x = 0; x <= w; x += 2) {
+        const k = x / w, e = Math.sin(k * Math.PI);
+        const amp = (0.5 + 0.5*Math.sin(k*6 - t*4) + 0.3*Math.sin(k*13 - t*6)) * 0.5;
+        ctx.lineTo(x, h - 2 - (amp * h * 0.78 * lv * e + e * 4));
+      }
+      ctx.lineTo(w, h); ctx.closePath(); ctx.fill();
+    }
+    fit(); window.addEventListener('resize', fit);
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { draw(0.7); return; }
+    const t0 = performance.now();
+    (function loop(now) { draw((now - t0) / 1000); requestAnimationFrame(loop); })(performance.now());
+  })();
+</script>
+</body>
+</html>
